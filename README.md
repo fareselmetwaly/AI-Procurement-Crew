@@ -72,6 +72,3 @@ The system aims to provide businesses with:
 - Professional procurement research reports that support informed management decisions.
 
 The final report serves as a decision-support resource, enabling management to review available alternatives and determine the most appropriate purchasing action.
-
-
-طيب بالإضافة لإيه؟ آه،
