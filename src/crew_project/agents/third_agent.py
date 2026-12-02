@@ -25,3 +25,23 @@ web_scraping_task = Task(
     output_json=ExtractedProducts,
     agent=web_scraping_agent,
 )
+
+
+def build_web_scraping_agent(llm=None):
+    """Build a fresh web-scraping agent for a selected runtime LLM."""
+    return Agent(
+        **agents_config["web_scraping_agent"],
+        tools=[web_scraping_tool],
+        llm=llm or groq_llm,
+        verbose=True,
+    )
+
+
+def build_web_scraping_task(agent, output_file=None):
+    """Build a fresh web-scraping task bound to the supplied agent."""
+    return Task(
+        **tasks_config["web_scraping_task"],
+        output_file=output_file or str(OUTPUT_DIR / STEP_FILES["products"]),
+        output_json=ExtractedProducts,
+        agent=agent,
+    )

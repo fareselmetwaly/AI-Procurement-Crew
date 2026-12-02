@@ -314,6 +314,12 @@ def save_runtime_settings(
     firecrawl_key,
     opik_key,
     opik_project,
+    queries_profile,
+    search_profile,
+    scraping_profile,
+    report_profile,
+    evaluator_profile,
+    embedder_profile,
 ):
     """Saves updated LLM/API settings to .env and reloads live clients immediately."""
     try:
@@ -333,15 +339,88 @@ def save_runtime_settings(
         raise gr.Error(format_validation_error(e))
 
     from crew_project.core.configurations import reload_runtime_config
+    from crew_project.core.models import get_registry
     from crew_project.ui.tabs.observability_tab import load_latest_metrics_html
 
     updates = settings_req.to_env_updates()
+    try:
+        get_registry().save_assignments(
+            {
+                "search_queries_agent": queries_profile,
+                "search_engine_agent": search_profile,
+                "web_scraping_agent": scraping_profile,
+                "procurement_report_author_agent": report_profile,
+                "evaluator": evaluator_profile,
+            },
+            embedder_profile=embedder_profile,
+        )
+    except (TypeError, ValueError, OSError) as e:
+        raise gr.Error(f"Invalid model profile selection: {e}")
     reload_runtime_config(updates)
-    gr.Info(f"Settings saved! Active model: {updates['LLM_MODEL_NAME']} | Opik: {updates['OPIK_PROJECT_NAME']}")
+    gr.Info(
+        f"Settings saved! Active model: {updates['LLM_MODEL_NAME']} | "
+        f"Opik: {updates['OPIK_PROJECT_NAME']}"
+    )
     return (
-        f"✅ **Saved & applied!** Model: **`{updates['LLM_MODEL_NAME']}`** | Opik Project: **`{updates['OPIK_PROJECT_NAME']}`**.",
+        f"✅ **Saved & applied!** Model: **`{updates['LLM_MODEL_NAME']}`** | Opik: **`{updates['OPIK_PROJECT_NAME']}`**.",
         load_latest_metrics_html(),
     )
+
+
+def _profile_choices(kind: str) -> list[str]:
+    from crew_project.core.models import get_registry
+
+    return get_registry().llm_profiles() if kind == "llms" else get_registry().embedder_profiles()
+
+
+def profile_name_choices(kind: str):
+    """Return a Gradio update with the available names for one profile kind."""
+    return gr.update(choices=_profile_choices(kind), value=None)
+
+
+def load_profile_editor(profile_kind, profile_name):
+    """Load one profile into the JSON editor."""
+    import json
+
+    try:
+        from crew_project.core.models import get_registry
+
+        profile = get_registry().profile_details(profile_kind, profile_name)
+        return json.dumps(profile, ensure_ascii=False, indent=2), "✅ Profile loaded."
+    except (TypeError, ValueError, OSError) as e:
+        raise gr.Error(f"Could not load profile: {e}")
+
+
+def save_profile_editor(profile_kind, profile_name, profile_json):
+    """Validate and save the JSON profile, then refresh the name choices."""
+    import json
+
+    try:
+        profile = json.loads(profile_json or "")
+        if not isinstance(profile, dict):
+            raise ValueError("Profile JSON root must be an object.")
+        from crew_project.core.models import get_registry
+
+        registry = get_registry()
+        registry.save_profile(profile_kind, profile_name, profile)
+        choices = _profile_choices(profile_kind)
+        return gr.update(choices=choices, value=str(profile_name).strip()), "✅ Profile saved and cache refreshed."
+    except (json.JSONDecodeError, TypeError, ValueError, OSError) as e:
+        raise gr.Error(f"Could not save profile: {e}")
+
+
+def delete_profile_editor(profile_kind, profile_name):
+    """Delete a profile if ModelRegistry safety rules allow it."""
+    try:
+        from crew_project.core.models import get_registry
+
+        registry = get_registry()
+        registry.delete_profile(profile_kind, profile_name)
+        choices = _profile_choices(profile_kind)
+        value = choices[0] if choices else None
+        return gr.update(choices=choices, value=value), "✅ Profile deleted."
+    except (TypeError, ValueError, OSError) as e:
+        raise gr.Error(f"Could not delete profile: {e}")
 
 
 def toggle_iterations(use_evaluator):
@@ -354,4 +433,4 @@ def make_tab_restorer(tab_id: str, num_outputs: int):
         if not state or tab_id not in state:
             return [gr.skip()] * num_outputs
         return state[tab_id]
-    return _restore
+    return _restore

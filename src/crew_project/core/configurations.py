@@ -147,13 +147,24 @@ def reload_runtime_config(updates: dict) -> None:
 
     groq_model_name = os.getenv("LLM_MODEL_NAME", groq_model_name)
     groq_api_key = os.getenv("GROQ_API_KEY", groq_api_key)
-    groq_base_url = os.getenv("LLM_BASE_URL", "")
+    groq_base_url = os.getenv("LLM_BASE_URL", "https://backend.sovereigneg.com/v1")
     groq_temperature = float(os.getenv("LLM_TEMPERATURE", str(groq_temperature)))
     groq_max_tokens = int(os.getenv("LLM_MAX_TOKENS", str(groq_max_tokens)))
     gemini_api_key = os.getenv("GEMINI_API_KEY", "")
 
     groq_llm = _build_llm(groq_model_name, groq_base_url, groq_api_key, groq_temperature, groq_max_tokens)
     embedding = _build_embedder(gemini_api_key)
+
+    # If the optional ModelRegistry has already been created, reload it so a
+    # settings change invalidates cached LLM profiles for the next run.
+    try:
+        from crew_project.core.models import get_registry
+
+        get_registry().reload()
+    except Exception:
+        # The legacy runtime must remain usable even if the registry is absent
+        # or its optional YAML dependency is unavailable.
+        pass
 
     tavily_api_key = os.getenv("TAVILY_API_KEY", "")
     tavily_client = TavilyClient(api_key=tavily_api_key) if tavily_api_key else None

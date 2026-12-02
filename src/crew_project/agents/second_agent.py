@@ -25,3 +25,23 @@ search_engine_task = Task(
     output_json=AllSearchResults,
     agent=search_engine_agent,
 )
+
+
+def build_search_engine_agent(llm=None):
+    """Build a fresh search-engine agent for a selected runtime LLM."""
+    return Agent(
+        **agents_config["search_engine_agent"],
+        tools=[search_engine_tool],
+        llm=llm or groq_llm,
+        verbose=True,
+    )
+
+
+def build_search_engine_task(agent, output_file=None):
+    """Build a fresh search-engine task bound to the supplied agent."""
+    return Task(
+        **tasks_config["search_engine_task"],
+        output_file=output_file or str(OUTPUT_DIR / STEP_FILES["search"]),
+        output_json=AllSearchResults,
+        agent=agent,
+    )

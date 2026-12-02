@@ -9,7 +9,11 @@ from crew_project.ui.logic import (
     on_resume,
     on_run,
     request_stop_run,
+    delete_profile_editor,
+    load_profile_editor,
+    profile_name_choices,
     save_runtime_settings,
+    save_profile_editor,
     toggle_iterations,
 )
 
@@ -168,4 +172,25 @@ with gr.Blocks(title="Procurement Crew", theme=EYE_COMFORT_THEME, css=EYE_COMFOR
         fn=save_runtime_settings,
         inputs=settings_ui["all_settings"],
         outputs=[settings_ui["save_status"], *obs_ui["outputs"]],
-    )
+    )
+
+    settings_ui["profile_kind"].change(
+        fn=profile_name_choices,
+        inputs=[settings_ui["profile_kind"]],
+        outputs=[settings_ui["profile_name"]],
+    )
+    settings_ui["load_profile_btn"].click(
+        fn=load_profile_editor,
+        inputs=[settings_ui["profile_kind"], settings_ui["profile_name"]],
+        outputs=[settings_ui["profile_json"], settings_ui["profile_status"]],
+    )
+    settings_ui["save_profile_btn"].click(
+        fn=save_profile_editor,
+        inputs=[settings_ui["profile_kind"], settings_ui["profile_name"], settings_ui["profile_json"]],
+        outputs=[settings_ui["profile_name"], settings_ui["profile_status"]],
+    )
+    settings_ui["delete_profile_btn"].click(
+        fn=delete_profile_editor,
+        inputs=[settings_ui["profile_kind"], settings_ui["profile_name"]],
+        outputs=[settings_ui["profile_name"], settings_ui["profile_status"]],
+    )
