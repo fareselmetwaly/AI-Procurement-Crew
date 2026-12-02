@@ -21,3 +21,21 @@ procurement_report_author_task = Task(
     output_file=str(REPORT_PATH),
     agent=procurement_report_author_agent,
 )
+
+
+def build_procurement_report_author_agent(llm=None):
+    """Build a fresh report-author agent for a selected runtime LLM."""
+    return Agent(
+        **agents_config["procurement_report_author_agent"],
+        llm=llm or groq_llm,
+        verbose=True,
+    )
+
+
+def build_procurement_report_author_task(agent, output_file=None):
+    """Build a fresh report-author task bound to the supplied agent."""
+    return Task(
+        **tasks_config["procurement_report_author_task"],
+        output_file=output_file or str(REPORT_PATH),
+        agent=agent,
+    )

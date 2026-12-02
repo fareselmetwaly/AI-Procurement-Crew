@@ -93,6 +93,20 @@ def _get_llm_usage_snapshot(llm) -> dict:
     return {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "successful_requests": 0}
 
 
+def _get_combined_llm_usage_snapshot(llms) -> dict:
+    """Safely combines cumulative usage when different agents use different LLMs."""
+    total = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "successful_requests": 0}
+    seen = set()
+    for llm in llms:
+        if llm is None or id(llm) in seen:
+            continue
+        seen.add(id(llm))
+        snapshot = _get_llm_usage_snapshot(llm)
+        for key in total:
+            total[key] += snapshot.get(key, 0) or 0
+    return total
+
+
 def _load_valid_checkpoint(path: Path) -> str | None:
     """Reads a step JSON file if it exists and is valid non-empty JSON."""
     if not path.exists():
@@ -109,14 +123,52 @@ def _load_valid_checkpoint(path: Path) -> str | None:
 
 def run_crew(config: dict, resume_mode: bool = False):
     from crew_project.core.configurations import embedding, groq_llm
-    from crew_project.agents.first_agent import search_queries_agent, search_queries_task
-    from crew_project.agents.second_agent import search_engine_agent, search_engine_task
-    from crew_project.agents.third_agent import web_scraping_agent, web_scraping_task
-    from crew_project.agents.fourth_agent import procurement_report_author_agent, procurement_report_author_task
+    from crew_project.agents.first_agent import build_search_queries_agent, build_search_queries_task
+    from crew_project.agents.second_agent import build_search_engine_agent, build_search_engine_task
+    from crew_project.agents.third_agent import build_web_scraping_agent, build_web_scraping_task
+    from crew_project.agents.fourth_agent import (
+        build_procurement_report_author_agent,
+        build_procurement_report_author_task,
+    )
     from crew_project.crew.tools.tool_monitor import check_stop, clear_stop, get_tool_events, reset_tool_events
 
-    for _ag in (search_queries_agent, search_engine_agent, web_scraping_agent, procurement_report_author_agent):
-        _ag.llm = groq_llm
+    try:
+        from crew_project.core.models import get_registry
+
+        registry = get_registry()
+        llms_by_role = {
+            "search_queries_agent": registry.get_llm("search_queries_agent"),
+            "search_engine_agent": registry.get_llm("search_engine_agent"),
+            "web_scraping_agent": registry.get_llm("web_scraping_agent"),
+            "procurement_report_author_agent": registry.get_llm("procurement_report_author_agent"),
+            "evaluator": registry.get_llm("evaluator"),
+        }
+        runtime_embedding = registry.get_embedder()
+    except Exception:
+        # Keep the existing configuration path available if the optional registry
+        # cannot be loaded or a profile is invalid.
+        llms_by_role = {
+            "search_queries_agent": groq_llm,
+            "search_engine_agent": groq_llm,
+            "web_scraping_agent": groq_llm,
+            "procurement_report_author_agent": groq_llm,
+            "evaluator": groq_llm,
+        }
+        runtime_embedding = embedding
+
+    search_queries_agent = build_search_queries_agent(llms_by_role["search_queries_agent"])
+    search_queries_task = build_search_queries_task(search_queries_agent)
+    search_engine_agent = build_search_engine_agent(llms_by_role["search_engine_agent"])
+    search_engine_task = build_search_engine_task(search_engine_agent)
+    web_scraping_agent = build_web_scraping_agent(llms_by_role["web_scraping_agent"])
+    web_scraping_task = build_web_scraping_task(web_scraping_agent)
+    procurement_report_author_agent = build_procurement_report_author_agent(
+        llms_by_role["procurement_report_author_agent"]
+    )
+    procurement_report_author_task = build_procurement_report_author_task(
+        procurement_report_author_agent
+    )
+    runtime_llms = list(llms_by_role.values())
 
     clear_stop()
     if not resume_mode:
@@ -163,14 +215,14 @@ def run_crew(config: dict, resume_mode: bool = False):
     t0 = time.perf_counter()
     tracker = {
         "last_time": t0,
-        "last_usage": _get_llm_usage_snapshot(groq_llm),
+        "last_usage": _get_combined_llm_usage_snapshot(runtime_llms),
         "agents": [],
     }
 
     def on_task_complete(task_output):
         check_stop()
         now = time.perf_counter()
-        cur_usage = _get_llm_usage_snapshot(groq_llm)
+        cur_usage = _get_combined_llm_usage_snapshot(runtime_llms)
         prev_usage = tracker["last_usage"]
 
         idx = len(tracker["agents"])
@@ -196,9 +248,9 @@ def run_crew(config: dict, resume_mode: bool = False):
         "step_callback": lambda _: check_stop(),
         "tracing": True,
     }
-    if embedding:
+    if runtime_embedding:
         crew_kwargs["knowledge_sources"] = [StringKnowledgeSource(content=about_text)]
-        crew_kwargs["embedder"] = embedding
+        crew_kwargs["embedder"] = runtime_embedding
     elif active_tasks:
         active_tasks[0].description = f"Company Context: {about_text}\n\n{active_tasks[0].description}"
 
@@ -212,11 +264,16 @@ def run_crew(config: dict, resume_mode: bool = False):
         evaluator_file = Path(__file__).resolve().parent.parent / "agents" / "evaluator_agent.py"
         if evaluator_file.exists():
             from crew_project.agents.evaluator_agent import run_evaluator_loop
-            run_evaluator_loop(config=crew_inputs, report_path=REPORT_PATH, max_iterations=int(config["max_iterations"]))
+            run_evaluator_loop(
+                config=crew_inputs,
+                report_path=REPORT_PATH,
+                max_iterations=int(config["max_iterations"]),
+                llm=llms_by_role["evaluator"],
+            )
             _clean_html_report(REPORT_PATH)
 
     total_seconds = round(time.perf_counter() - t0, 2)
-    final_usage = _get_llm_usage_snapshot(groq_llm)
+    final_usage = _get_combined_llm_usage_snapshot(runtime_llms)
     if not final_usage.get("total_tokens"):
         tu = getattr(result, "token_usage", None)
         if tu:

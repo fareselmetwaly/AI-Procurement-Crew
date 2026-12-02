@@ -2,6 +2,14 @@ import uuid
 from datetime import datetime
 from typing import Any
 from pydantic import BaseModel, Field, ValidationError, field_validator
+from crew_project.core.limits import (
+    MAX_EVALUATOR_ITERATIONS,
+    MAX_SEARCH_QUERIES,
+    MAX_TOP_RECOMMENDATIONS,
+    MIN_EVALUATOR_ITERATIONS,
+    MIN_SEARCH_QUERIES,
+    MIN_TOP_RECOMMENDATIONS,
+)
 
 
 class ProcurementRequest(BaseModel):
@@ -19,12 +27,20 @@ class ProcurementRequest(BaseModel):
     websites_list: list[str] = Field(..., min_length=1, description="قائمة المواقع المستهدفة")
     country_name: str = Field(..., min_length=1, description="الدولة")
     language: str = Field(default="English")
-    no_keywords: int = Field(default=10, ge=1, le=20)
+    no_keywords: int = Field(default=10, ge=MIN_SEARCH_QUERIES, le=MAX_SEARCH_QUERIES)
     score_th: float = Field(default=0.10, ge=0.0, le=1.0)
-    top_recommendations_no: int = Field(default=10, ge=1, le=30)
+    top_recommendations_no: int = Field(
+        default=10,
+        ge=MIN_TOP_RECOMMENDATIONS,
+        le=MAX_TOP_RECOMMENDATIONS,
+    )
     exclude_israeli_supported: bool = Field(default=True)
     use_evaluator: bool = Field(default=False)
-    max_iterations: int = Field(default=2, ge=0, le=5)
+    max_iterations: int = Field(
+        default=2,
+        ge=MIN_EVALUATOR_ITERATIONS,
+        le=MAX_EVALUATOR_ITERATIONS,
+    )
 
     @field_validator("company_name", "product_name", "country_name", mode="before")
     @classmethod
@@ -132,7 +148,7 @@ class RuntimeSettingsRequest(BaseModel):
             "OPIK_PROJECT_NAME": (self.opik_project or "crew_project").strip(),
         }
 
-    
+
 
 class RunTriggerResponse(BaseModel):
     """شكل الرد لما API خارجي يبدأ تشغيل الـ Crew."""
@@ -145,4 +161,4 @@ def format_validation_error(err: ValidationError) -> str:
     """يطلع أول رسالة خطأ واضحة لعرضها في الواجهة."""
     first = err.errors()[0]
     msg = first.get("msg", "Invalid input")
-    return msg.replace("Value error, ", "")
+    return msg.replace("Value error, ", "")

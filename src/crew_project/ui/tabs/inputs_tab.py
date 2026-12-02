@@ -1,4 +1,12 @@
 import gradio as gr
+from crew_project.core.limits import (
+    MAX_EVALUATOR_ITERATIONS,
+    MAX_SEARCH_QUERIES,
+    MAX_TOP_RECOMMENDATIONS,
+    MIN_ACTIVE_EVALUATOR_ITERATIONS,
+    MIN_SEARCH_QUERIES,
+    MIN_TOP_RECOMMENDATIONS,
+)
 from crew_project.ui.config import CURRENCIES, EXAMPLE, LANGUAGES, STRATEGIES
 from crew_project.ui.json_io import build_template_json_file
 
@@ -50,14 +58,22 @@ def build_inputs_tab():
                     LANGUAGES, label="Search keywords language", value=EXAMPLE["language"]
                 )
                 no_keywords = gr.Slider(
-                    3, 15, value=EXAMPLE["no_keywords"], step=1, label="Number of search queries"
+                    MIN_SEARCH_QUERIES,
+                    MAX_SEARCH_QUERIES,
+                    value=EXAMPLE["no_keywords"],
+                    step=1,
+                    label="Number of search queries",
                 )
             with gr.Row():
                 score_th = gr.Slider(
                     0.0, 1.0, value=EXAMPLE["score_th"], step=0.05, label="Min search score (Tavily)"
                 )
                 top_recommendations_no = gr.Slider(
-                    1, 20, value=EXAMPLE["top_recommendations_no"], step=1, label="Number of products to extract"
+                    MIN_TOP_RECOMMENDATIONS,
+                    MAX_TOP_RECOMMENDATIONS,
+                    value=EXAMPLE["top_recommendations_no"],
+                    step=1,
+                    label="Number of products to extract",
                 )
             exclude_israeli_supported = gr.Checkbox(
                 label="Exclude products/companies that support Israel (The Wall filter)",
@@ -69,7 +85,12 @@ def build_inputs_tab():
                 label="Enable Evaluator-Optimizer loop", value=EXAMPLE["use_evaluator"]
             )
             max_iterations = gr.Slider(
-                1, 3, value=EXAMPLE["max_iterations"], step=1, label="Max iterations", visible=False
+                MIN_ACTIVE_EVALUATOR_ITERATIONS,
+                MAX_EVALUATOR_ITERATIONS,
+                value=EXAMPLE["max_iterations"],
+                step=1,
+                label="Max iterations",
+                visible=False,
             )
 
         with gr.Accordion("📋 JSON Import/Export Guide (Required vs Optional)", open=False):

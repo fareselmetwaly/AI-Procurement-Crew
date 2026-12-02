@@ -9,18 +9,23 @@ class EvaluationVerdict(BaseModel):
     feedback: str = Field(..., description="Specific fixes required if not approved, or 'None' if approved.")
 
 
-def run_evaluator_loop(config: dict, report_path: Path, max_iterations: int) -> None:
+def run_evaluator_loop(
+    config: dict,
+    report_path: Path,
+    max_iterations: int,
+    llm=None,
+) -> None:
     """Evaluates the generated HTML report and refines it up to max_iterations times."""
     if not report_path.exists():
         return
 
-    groq_llm = configurations.groq_llm  # نقرا الـ LLM الحالي وقت التشغيل (بعد أي تغيير من Settings)
+    runtime_llm = llm or configurations.groq_llm
 
     evaluator_agent = Agent(
         role="Procurement Report Quality Evaluator",
         goal="Strictly verify that the HTML report matches every currency, date, budget, and spec constraint.",
         backstory="Senior procurement auditor ensuring zero inaccuracies before executive delivery.",
-        llm=groq_llm,
+        llm=runtime_llm,
         verbose=True,
     )
 
@@ -28,7 +33,7 @@ def run_evaluator_loop(config: dict, report_path: Path, max_iterations: int) -> 
         role="Procurement Report Optimizer",
         goal="Fix every issue flagged by the evaluator while preserving clean raw HTML output.",
         backstory="Expert HTML report editor refining procurement documents based on audit feedback.",
-        llm=groq_llm,
+        llm=runtime_llm,
         verbose=True,
     )
 
@@ -70,4 +75,4 @@ def run_evaluator_loop(config: dict, report_path: Path, max_iterations: int) -> 
         )
 
         fix_crew = Crew(agents=[optimizer_agent], tasks=[fix_task], process=Process.sequential)
-        fix_crew.kickoff()
+        fix_crew.kickoff()

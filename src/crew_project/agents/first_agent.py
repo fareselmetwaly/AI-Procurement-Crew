@@ -23,3 +23,22 @@ search_queries_task = Task(
     output_file=str(OUTPUT_DIR / STEP_FILES["queries"]),
     agent=search_queries_agent,
 )
+
+
+def build_search_queries_agent(llm=None):
+    """Build a fresh search-query agent for a selected runtime LLM."""
+    return Agent(
+        **agents_config["search_queries_agent"],
+        llm=llm or groq_llm,
+        verbose=True,
+    )
+
+
+def build_search_queries_task(agent, output_file=None):
+    """Build a fresh search-query task bound to the supplied agent."""
+    return Task(
+        **tasks_config["search_queries_task"],
+        output_json=SearchQueriesJSON,
+        output_file=output_file or str(OUTPUT_DIR / STEP_FILES["queries"]),
+        agent=agent,
+    )
